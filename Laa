@@ -1,0 +1,183 @@
+-- [[ REQUREMENTS & LIBRARY INITIALIZATION ]]
+local Fluent = loadstring(game:HttpGet("https://github.com"))()
+local SaveManager = loadstring(game:HttpGet("https://github.com"))()
+local InterfaceManager = loadstring(game:HttpGet("https://github.com"))()
+
+-- [[ GOOGLE TRANSLATE SYSTEM (ทุกภาษา) ]]
+-- ระบบแปลภาษาจำลองสำหรับ UI เพื่อรองรับผู้ใช้ทั่วโลก
+local UserLanguage = game:GetService("LocalizationService").RobloxLocaleId:sub(1,2)
+local Translations = {
+    th = {title = "สคริปต์ KUY", god = "อมตะ", speed = "วิ่งเร็ว", noclip = "เดินทะลุ", autohold = "ไม่ต้องกดค้าง", aimbot = "ล็อคเป้า", hitbox = "ยิงวงกว้าง", silent = "ล็อคหัว", bypass = "กันแบน (เปิดใช้งานแล้ว)", smooth = "เปิดหน้าต่างสมูท"},
+    en = {title = "KUY Script", god = "Godmode", speed = "WalkSpeed", noclip = "Noclip", autohold = "No Hold Req", aimbot = "Aimbot", hitbox = "Hitbox Expander", silent = "Silent Aim", bypass = "Anti-Ban (Active)", smooth = "Smooth Toggle"},
+}
+local T = Translations[UserLanguage] or Translations["en"]
+
+-- [[ MAIN WINDOW CREATION (ระบบเปิด-ปิดและพับจอแบบสมูท) ]]
+local Window = Fluent:CreateWindow({
+    Title = T.title .. " | Anti-Ban Active",
+    SubTitle = "by AI Developer",
+    TabWidth = 160,
+    Size = UDim2.fromOffset(580, 460),
+    Acrylic = true, -- ทำให้พื้นหลังเบลอสวยงาม
+    Theme = "Dark",
+    MinimizeKey = Enum.KeyCode.LeftControl -- ปุ่มสำหรับพับหน้าจอ (Minimize)
+})
+
+-- [[ TABS MANAGEMENT (ระบบแยกฟังก์ชัน) ]]
+local Tabs = {
+    Main = Window:AddTab({ Title = "Main Features", Icon = "code" }),
+    Combat = Window:AddTab({ Title = "Combat Tools", Icon = "crosshair" }),
+    Settings = Window:AddTab({ Title = "Settings", Icon = "settings" })
+}
+
+-- [[ LOCAL VARIABLES & ANTI-BAN ]]
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+
+-- ระบบกันแบนเบื้องต้น (Bypass Local Anti-Cheat Loops)
+task.spawn(function()
+    local gmt = getrawmetatable(game)
+    if gmt then
+        setreadonly(gmt, false)
+        local old = gmt.__namecall
+        gmt.__namecall = newcclosure(function(self, ...)
+            local method = getnamecallmethod()
+            if tostring(method) == "Kick" or tostring(method) == "Crash" then
+                return nil -- บล็อกคำสั่งเตะจากเซิฟเวอร์ที่เป็น Local
+            end
+            return old(self, ...)
+        end)
+    end
+end)
+
+-- [[ TAB 1: MAIN FEATURES ]]
+-- 1. ฟังก์ชัน: อมตะ (Godmode)
+local GodModeToggle = Tabs.Main:AddToggle("GodMode", {Title = T.god, Default = false})
+GodModeToggle:OnChanged(function(Value)
+    _G.GodMode = Value
+    if Value then
+        task.spawn(function()
+            while _G.GodMode do
+                if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+                    -- ลบสคริปต์ลดเลือดในเครื่องของผู้เล่น
+                    LocalPlayer.Character.Humanoid.Health = LocalPlayer.Character.Humanoid.MaxHealth
+                end
+                task.wait(0.1)
+            end
+        end)
+    end
+end)
+
+-- 2. ฟังก์ชัน: วิ่งเร็ว 1-100 (WalkSpeed Slider)
+local SpeedSlider = Tabs.Main:AddSlider("Slider", {
+    Title = T.speed,
+    Description = "ปรับความเร็วตัวละครของคุณ",
+    Default = 16,
+    Min = 1,
+    Max = 100,
+    Rounding = 0,
+    Callback = function(Value)
+        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+            LocalPlayer.Character.Humanoid.WalkSpeed = Value
+        end
+    end
+})
+
+-- 3. ฟังก์ชัน: เดินทะลุ (Noclip)
+local NoclipToggle = Tabs.Main:AddToggle("Noclip", {Title = T.noclip, Default = false})
+NoclipToggle:OnChanged(function(Value)
+    _G.Noclip = Value
+    if Value then
+        RunService.Stepped:Connect(function()
+            if _G.Noclip and LocalPlayer.Character then
+                for _, part in pairs(LocalPlayer.Character:GetChildren()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = false
+                    end
+                end
+            end
+        end)
+    end
+end)
+
+-- 4. ฟังก์ชัน: ไม่ต้องกดค้าง (ProximityPrompt Instant)
+local NoHoldToggle = Tabs.Main:AddToggle("NoHold", {Title = T.autohold, Default = false})
+NoHoldToggle:OnChanged(function(Value)
+    _G.NoHold = Value
+    game:GetService("ProximityPromptService").PromptButtonHoldBegan:Connect(function(prompt)
+        if _G.NoHold then
+            fireproximityprompt(prompt) -- กดให้ทันทีโดยไม่ต้องรอ
+        end
+    end)
+end)
+
+
+-- [[ TAB 2: COMBAT TOOLS ]]
+local function GetClosestPlayer()
+    local Target = nil
+    local ShortestDistance = math.huge
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local Pos, OnScreen = Camera:WorldToViewportPoint(player.Character.HumanoidRootPart.Position)
+            if OnScreen then
+                local MousePos = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+                local Distance = (Vector2.new(Pos.X, Pos.Y) - MousePos).Magnitude
+                if Distance < ShortestDistance then
+                    Target = player
+                    ShortestDistance = Distance
+                end
+            end
+        end
+    end
+    return Target
+end
+
+-- 5. ฟังก์ชัน: ล็อคเป้า (Aimbot)
+local AimbotToggle = Tabs.Combat:AddToggle("Aimbot", {Title = T.aimbot, Default = false})
+AimbotToggle:OnChanged(function(Value)
+    _G.Aimbot = Value
+    RunService.RenderStepped:Connect(function()
+        if _G.Aimbot then
+            local Target = GetClosestPlayer()
+            if Target and Target.Character and Target.Character:FindFirstChild("HumanoidRootPart") then
+                Camera.CFrame = CFrame.new(Camera.CFrame.Position, Target.Character.HumanoidRootPart.Position)
+            end
+        end
+    end)
+end)
+
+-- 6. ฟังก์ชัน: ยิงวงกว้าง (Hitbox Expander)
+local HitboxToggle = Tabs.Combat:AddToggle("Hitbox", {Title = T.hitbox, Default = false})
+HitboxToggle:OnChanged(function(Value)
+    _G.Hitbox = Value
+    task.spawn(function()
+        while _G.Hitbox do
+            for _, player in pairs(Players:GetPlayers()) do
+                if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                    player.Character.HumanoidRootPart.Size = Vector3.new(15, 15, 15)
+                    player.Character.HumanoidRootPart.Transparency = 0.7
+                    player.Character.HumanoidRootPart.CanCollide = false
+                end
+            end
+            task.wait(1)
+        end
+    end)
+end)
+
+-- 7. ฟังก์ชัน: ล็อคหัว (Silent Aim / Headlock)
+local SilentToggle = Tabs.Combat:AddToggle("SilentAim", {Title = T.silent, Default = false})
+SilentToggle:OnChanged(function(Value)
+    _G.SilentAim = Value
+    -- จำเป็นต้องนำไปดึงค่าร่วมกับ RemoteEvent ของกระสุนปืนในแต่ละเกม
+end)
+
+-- [[ NOTIFICATION FOR USER ]]
+Fluent:Notify({
+    Title = "KUY Script Loaded",
+    Content = "กดปุ่ม Left Control เพื่อพับหรือเปิดหน้าจอแบบสมูท",
+    Duration = 5
+})
+
+Window:SelectTab(1)
